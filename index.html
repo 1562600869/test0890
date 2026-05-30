@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>乘法表可视化工具</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    font-family: 'Comic Sans MS', 'Microsoft YaHei', sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px;
+    min-height: 100vh;
+    transition: background-color 0.3s, color 0.3s;
+  }
+  body.colorful {
+    background: linear-gradient(135deg, #ffecd2 0%, #fcb69f 100%);
+    color: #333;
+  }
+  body.mono {
+    background: #f5f5f5;
+    color: #222;
+  }
+  h1 {
+    font-size: 2.5rem;
+    margin-bottom: 20px;
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.1);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 20px;
+    justify-content: center;
+    align-items: center;
+  }
+  button {
+    padding: 10px 20px;
+    font-size: 1rem;
+    border: none;
+    border-radius: 25px;
+    cursor: pointer;
+    font-family: inherit;
+    font-weight: bold;
+    transition: all 0.2s;
+    box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+  }
+  button:hover { transform: translateY(-2px); box-shadow: 0 6px 8px rgba(0,0,0,0.15); }
+  button:active { transform: translateY(0); }
+  button.active { transform: scale(1.05); }
+  .colorful .btn-mode { background: #667eea; color: white; }
+  .colorful .btn-mode.active { background: #764ba2; }
+  .colorful .btn-theme { background: #f093fb; color: white; }
+  .colorful .btn-quiz { background: #4facfe; color: white; }
+  .colorful .btn-reveal { background: #43e97b; color: white; }
+  .mono .btn-mode { background: #333; color: white; }
+  .mono .btn-mode.active { background: #000; }
+  .mono .btn-theme { background: #666; color: white; }
+  .mono .btn-quiz { background: #444; color: white; }
+  .mono .btn-reveal { background: #222; color: white; }
+  .status {
+    padding: 10px 20px;
+    border-radius: 15px;
+    font-size: 1.1rem;
+    font-weight: bold;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+  }
+  .colorful .status { background: rgba(255,255,255,0.8); }
+  .mono .status { background: #fff; border: 2px solid #333; }
+  canvas {
+    border-radius: 15px;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+    cursor: pointer;
+    max-width: 100%;
+    height: auto;
+  }
+  .instructions {
+    margin-top: 20px;
+    padding: 15px 25px;
+    border-radius: 15px;
+    max-width: 600px;
+    text-align: center;
+    line-height: 1.8;
+  }
+  .colorful .instructions { background: rgba(255,255,255,0.7); }
+  .mono .instructions { background: #fff; border: 2px solid #333; }
+  .pattern-input {
+    display: none;
+    align-items: center;
+    gap: 8px;
+  }
+  .pattern-input.visible { display: flex; }
+  .pattern-input input {
+    width: 70px;
+    padding: 8px 12px;
+    font-size: 1rem;
+    border: 2px solid #ccc;
+    border-radius: 20px;
+    text-align: center;
+    font-family: inherit;
+    font-weight: bold;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  .pattern-input input:focus { border-color: #667eea; }
+  .pattern-input button {
+    padding: 8px 16px;
+  }
+  .toast {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-80px);
+    padding: 12px 24px;
+    border-radius: 25px;
+    font-weight: bold;
+    font-family: inherit;
+    z-index: 1000;
+    opacity: 0;
+    transition: transform 0.4s ease, opacity 0.4s ease;
+    pointer-events: none;
+  }
+  .toast.show {
+    transform: translateX(-50%) translateY(0);
+    opacity: 1;
+  }
+  .colorful .toast { background: #ff6b6b; color: white; box-shadow: 0 4px 15px rgba(255,107,107,0.4); }
+  .mono .toast { background: #333; color: white; box-shadow: 0 4px 15px rgba(0,0,0,0.3); }
+</style>
+</head>
+<body class="colorful">
+  <h1>🌟 乘法表探险乐园 🌟</h1>
+  
+  <div class="controls">
+    <button class="btn-mode active" id="btnRowCol">📊 行/列模式</button>
+    <button class="btn-mode" id="btnPattern">🔍 找规律</button>
+    <button class="btn-theme" id="btnTheme">🎨 换主题</button>
+    <button class="btn-quiz" id="btnQuiz">🎲 随机点题</button>
+    <button class="btn-reveal" id="btnReveal" style="display:none;">✨ 揭晓答案</button>
+    <div class="pattern-input" id="patternInput">
+      <input type="number" id="patternNum" min="1" max="100" placeholder="1-100">
+      <button class="btn-mode" id="btnPatternSearch">🔍 查找</button>
+    </div>
+  </div>
+  
+  <div class="toast" id="toast"></div>
+  
+  <div class="status" id="status">点击行或列的数字，看看乘法规律吧！</div>
+  
+  <canvas id="canvas" width="660" height="660"></canvas>
+  
+  <div class="instructions">
+    <strong>💡 使用说明：</strong><br>
+    📊 <strong>行/列模式</strong>：点击左边或上边的数字，整行整列高亮，看看"乘以几"的规律<br>
+    🔍 <strong>找规律</strong>：点击格子里的乘积，所有相等的数字会一起高亮，比如 12 = 3×4 = 4×3<br>
+    🎲 <strong>随机点题</strong>：随机选中一个格子，说出答案后点"揭晓"验证一下吧！
+  </div>
+
+<script>
+(function() {
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const statusEl = document.getElementById('status');
+  
+  const CELL_SIZE = 60;
+  const OFFSET = 60;
+  const GRID_SIZE = 10;
+  
+  const COLORFUL_THEME = {
+    bg: '#ffffff',
+    headerBg: '#ffecd2',
+    headerText: '#e74c3c',
+    gridLine: '#ddd',
+    text: '#333',
+    highlightColors: [
+      '#ff6b6b', '#feca57', '#48dbfb', '#ff9ff3', '#54a0ff',
+      '#5f27cd', '#00d2d3', '#1dd1a1', '#ff9f43', '#ee5a24'
+    ],
+    highlightPattern: '#f368e0',
+    quiz: '#00d2d3',
+    hover: 'rgba(102, 126, 234, 0.3)'
+  };
+  
+  const MONO_THEME = {
+    bg: '#ffffff',
+    headerBg: '#e0e0e0',
+    headerText: '#000',
+    gridLine: '#999',
+    text: '#222',
+    highlightColors: ['#333', '#555', '#777', '#444', '#666', '#888', '#3a3a3a', '#5a5a5a', '#7a7a7a', '#4a4a4a'],
+    highlightPattern: '#000',
+    quiz: '#222',
+    hover: 'rgba(0, 0, 0, 0.15)'
+  };
+  
+  let currentTheme = COLORFUL_THEME;
+  let mode = 'rowcol';
+  let highlightRow = -1;
+  let highlightCol = -1;
+  let highlightProduct = -1;
+  let quizCell = null;
+  let quizRevealed = false;
+  let hoverCell = null;
+  
+  const btnRowCol = document.getElementById('btnRowCol');
+  const btnPattern = document.getElementById('btnPattern');
+  const btnTheme = document.getElementById('btnTheme');
+  const btnQuiz = document.getElementById('btnQuiz');
+  const btnReveal = document.getElementById('btnReveal');
+  const patternInput = document.getElementById('patternInput');
+  const patternNum = document.getElementById('patternNum');
+  const btnPatternSearch = document.getElementById('btnPatternSearch');
+  const toastEl = document.getElementById('toast');
+  
+  function getCanvasCoords(e) {
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    return {
+      x: (e.clientX - rect.left) * scaleX,
+      y: (e.clientY - rect.top) * scaleY
+    };
+  }
+  
+  let toastTimer = null;
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    if (toastTimer) clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { toastEl.classList.remove('show'); }, 2500);
+  }
+  
+  btnRowCol.addEventListener('click', () => {
+    mode = 'rowcol';
+    btnRowCol.classList.add('active');
+    btnPattern.classList.remove('active');
+    patternInput.classList.remove('visible');
+    clearHighlights();
+    setStatus('点击行或列的数字，看看乘法规律吧！');
+  });
+  
+  btnPattern.addEventListener('click', () => {
+    mode = 'pattern';
+    btnPattern.classList.add('active');
+    btnRowCol.classList.remove('active');
+    patternInput.classList.add('visible');
+    clearHighlights();
+    setStatus('点击格子里的乘积，或输入数字查找规律！');
+  });
+  
+  btnTheme.addEventListener('click', () => {
+    document.body.classList.toggle('colorful');
+    document.body.classList.toggle('mono');
+    currentTheme = document.body.classList.contains('colorful') ? COLORFUL_THEME : MONO_THEME;
+    draw();
+  });
+  
+  btnQuiz.addEventListener('click', () => {
+    const row = Math.floor(Math.random() * GRID_SIZE) + 1;
+    const col = Math.floor(Math.random() * GRID_SIZE) + 1;
+    highlightRow = -1;
+    highlightCol = -1;
+    highlightProduct = -1;
+    hoverCell = null;
+    quizCell = { row, col };
+    quizRevealed = false;
+    btnReveal.style.display = 'inline-block';
+    setStatus(`请回答：${row} × ${col} = ?`);
+    draw();
+  });
+  
+  btnReveal.addEventListener('click', () => {
+    if (quizCell) {
+      quizRevealed = true;
+      const answer = quizCell.row * quizCell.col;
+      setStatus(`🎉 答案是：${quizCell.row} × ${quizCell.col} = ${answer}！真棒！`);
+      draw();
+    }
+  });
+  
+  function setStatus(text) {
+    statusEl.textContent = text;
+  }
+  
+  function clearHighlights() {
+    highlightRow = -1;
+    highlightCol = -1;
+    highlightProduct = -1;
+    quizCell = null;
+    quizRevealed = false;
+    hoverCell = null;
+    btnReveal.style.display = 'none';
+    patternNum.value = '';
+    draw();
+  }
+  
+  function getCellAt(x, y) {
+    if (x < OFFSET || y < OFFSET) {
+      const col = Math.floor((x - OFFSET) / CELL_SIZE);
+      const row = Math.floor((y - OFFSET) / CELL_SIZE);
+      if (x >= OFFSET && x < OFFSET + CELL_SIZE * GRID_SIZE && y < OFFSET) {
+        return { type: 'header', row: -1, col: col + 1 };
+      }
+      if (y >= OFFSET && y < OFFSET + CELL_SIZE * GRID_SIZE && x < OFFSET) {
+        return { type: 'header', row: row + 1, col: -1 };
+      }
+      return null;
+    }
+    const col = Math.floor((x - OFFSET) / CELL_SIZE);
+    const row = Math.floor((y - OFFSET) / CELL_SIZE);
+    if (row >= 0 && row < GRID_SIZE && col >= 0 && col < GRID_SIZE) {
+      return { type: 'cell', row: row + 1, col: col + 1 };
+    }
+    return null;
+  }
+  
+  canvas.addEventListener('click', (e) => {
+    const { x, y } = getCanvasCoords(e);
+    
+    const cell = getCellAt(x, y);
+    if (!cell) return;
+    
+    if (quizCell && !quizRevealed) return;
+    
+    if (mode === 'rowcol') {
+      if (cell.type === 'header') {
+        if (cell.row > 0) {
+          highlightRow = cell.row;
+          highlightCol = -1;
+          setStatus(`这是 ${cell.row} 的乘法行！${cell.row}×1=${cell.row*1}, ${cell.row}×2=${cell.row*2}...`);
+        } else if (cell.col > 0) {
+          highlightCol = cell.col;
+          highlightRow = -1;
+          setStatus(`这是 ${cell.col} 的乘法列！1×${cell.col}=${1*cell.col}, 2×${cell.col}=${2*cell.col}...`);
+        }
+      } else {
+        highlightRow = cell.row;
+        highlightCol = cell.col;
+        setStatus(`${cell.row} × ${cell.col} = ${cell.row * cell.col}`);
+      }
+    } else if (mode === 'pattern') {
+      if (cell.type === 'cell') {
+        const product = cell.row * cell.col;
+        doPatternSearch(product);
+      }
+    }
+    draw();
+  });
+  
+  canvas.addEventListener('mousemove', (e) => {
+    const { x, y } = getCanvasCoords(e);
+    const cell = getCellAt(x, y);
+    if (cell && cell.type === 'cell') {
+      hoverCell = cell;
+    } else {
+      hoverCell = null;
+    }
+    draw();
+  });
+  
+  canvas.addEventListener('mouseleave', () => {
+    hoverCell = null;
+    draw();
+  });
+  
+  function doPatternSearch(num) {
+    const n = Number(num);
+    if (!Number.isInteger(n) || n < 1 || n > 100) {
+      showToast('⚠️ 请输入1到100之间的整数！');
+      return;
+    }
+    highlightProduct = n;
+    const pairs = [];
+    for (let r = 1; r <= GRID_SIZE; r++) {
+      for (let c = 1; c <= GRID_SIZE; c++) {
+        if (r * c === n) {
+          pairs.push(`${r}×${c}`);
+        }
+      }
+    }
+    if (pairs.length > 0) {
+      setStatus(`🔍 ${n} 可以表示为：${pairs.join(' = ')}`);
+    } else {
+      setStatus(`🔍 ${n} 在1~10的乘法表中找不到哦！`);
+    }
+    draw();
+  }
+  
+  btnPatternSearch.addEventListener('click', () => {
+    doPatternSearch(patternNum.value);
+  });
+  
+  patternNum.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') {
+      doPatternSearch(patternNum.value);
+    }
+  });
+  
+  function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    
+    ctx.fillStyle = currentTheme.bg;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    if (hoverCell && !quizCell) {
+      ctx.fillStyle = currentTheme.hover;
+      ctx.fillRect(OFFSET + (hoverCell.col - 1) * CELL_SIZE, OFFSET + (hoverCell.row - 1) * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+    }
+    
+    if (mode === 'rowcol') {
+      if (highlightRow > 0) {
+        const color = currentTheme.highlightColors[(highlightRow - 1) % currentTheme.highlightColors.length];
+        ctx.fillStyle = color + '60';
+        ctx.fillRect(OFFSET, OFFSET + (highlightRow - 1) * CELL_SIZE, CELL_SIZE * GRID_SIZE, CELL_SIZE);
+      }
+      if (highlightCol > 0) {
+        const color = currentTheme.highlightColors[(highlightCol - 1) % currentTheme.highlightColors.length];
+        ctx.fillStyle = color + '60';
+        ctx.fillRect(OFFSET + (highlightCol - 1) * CELL_SIZE, OFFSET, CELL_SIZE, CELL_SIZE * GRID_SIZE);
+      }
+      if (highlightRow > 0 && highlightCol > 0) {
+        const color = currentTheme.highlightColors[(highlightRow + highlightCol - 2) % currentTheme.highlightColors.length];
+        ctx.fillStyle = color + '90';
+        ctx.fillRect(OFFSET + (highlightCol - 1) * CELL_SIZE, OFFSET + (highlightRow - 1) * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+      }
+    } else if (mode === 'pattern' && highlightProduct > 0) {
+      ctx.fillStyle = currentTheme.highlightPattern + '60';
+      for (let r = 1; r <= GRID_SIZE; r++) {
+        for (let c = 1; c <= GRID_SIZE; c++) {
+          if (r * c === highlightProduct) {
+            ctx.fillRect(OFFSET + (c - 1) * CELL_SIZE, OFFSET + (r - 1) * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+          }
+        }
+      }
+    }
+    
+    if (quizCell) {
+      ctx.fillStyle = currentTheme.quiz + '80';
+      ctx.fillRect(OFFSET + (quizCell.col - 1) * CELL_SIZE, OFFSET + (quizCell.row - 1) * CELL_SIZE, CELL_SIZE, CELL_SIZE);
+      ctx.strokeStyle = currentTheme.quiz;
+      ctx.lineWidth = 4;
+      ctx.strokeRect(OFFSET + (quizCell.col - 1) * CELL_SIZE + 2, OFFSET + (quizCell.row - 1) * CELL_SIZE + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+    }
+    
+    ctx.strokeStyle = currentTheme.gridLine;
+    ctx.lineWidth = 2;
+    
+    for (let i = 0; i <= GRID_SIZE; i++) {
+      ctx.beginPath();
+      ctx.moveTo(OFFSET, OFFSET + i * CELL_SIZE);
+      ctx.lineTo(OFFSET + GRID_SIZE * CELL_SIZE, OFFSET + i * CELL_SIZE);
+      ctx.stroke();
+      
+      ctx.beginPath();
+      ctx.moveTo(OFFSET + i * CELL_SIZE, OFFSET);
+      ctx.lineTo(OFFSET + i * CELL_SIZE, OFFSET + GRID_SIZE * CELL_SIZE);
+      ctx.stroke();
+    }
+    
+    ctx.fillStyle = currentTheme.headerBg;
+    ctx.fillRect(OFFSET, 0, CELL_SIZE * GRID_SIZE, OFFSET);
+    ctx.fillRect(0, OFFSET, OFFSET, CELL_SIZE * GRID_SIZE);
+    
+    ctx.fillStyle = currentTheme.headerBg;
+    ctx.fillRect(0, 0, OFFSET, OFFSET);
+    
+    ctx.strokeStyle = currentTheme.gridLine;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(OFFSET, OFFSET, CELL_SIZE * GRID_SIZE, CELL_SIZE * GRID_SIZE);
+    ctx.strokeRect(0, 0, OFFSET + CELL_SIZE * GRID_SIZE, OFFSET + CELL_SIZE * GRID_SIZE);
+    
+    ctx.font = 'bold 24px Comic Sans MS, Microsoft YaHei, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = currentTheme.headerText;
+    
+    for (let i = 1; i <= GRID_SIZE; i++) {
+      ctx.fillText(i.toString(), OFFSET + (i - 0.5) * CELL_SIZE, OFFSET / 2);
+      ctx.fillText(i.toString(), OFFSET / 2, OFFSET + (i - 0.5) * CELL_SIZE);
+    }
+    
+    ctx.font = '20px Comic Sans MS, Microsoft YaHei, sans-serif';
+    ctx.fillStyle = currentTheme.text;
+    
+    for (let r = 1; r <= GRID_SIZE; r++) {
+      for (let c = 1; c <= GRID_SIZE; c++) {
+        const product = r * c;
+        const isQuiz = quizCell && quizCell.row === r && quizCell.col === c;
+        
+        if (isQuiz && !quizRevealed) {
+          ctx.font = 'bold 28px Comic Sans MS, Microsoft YaHei, sans-serif';
+          ctx.fillStyle = currentTheme.quiz;
+          ctx.fillText('?', OFFSET + (c - 0.5) * CELL_SIZE, OFFSET + (r - 0.5) * CELL_SIZE);
+          ctx.font = '20px Comic Sans MS, Microsoft YaHei, sans-serif';
+          ctx.fillStyle = currentTheme.text;
+        } else {
+          let cellColor = currentTheme.text;
+          if (mode === 'rowcol' && (r === highlightRow || c === highlightCol)) {
+            const colorIdx = r === highlightRow ? highlightRow : highlightCol;
+            cellColor = currentTheme.highlightColors[(colorIdx - 1) % currentTheme.highlightColors.length];
+          }
+          if (mode === 'pattern' && product === highlightProduct) {
+            cellColor = currentTheme.highlightPattern;
+          }
+          if (isQuiz && quizRevealed) {
+            cellColor = currentTheme.quiz;
+            ctx.font = 'bold 24px Comic Sans MS, Microsoft YaHei, sans-serif';
+          }
+          ctx.fillStyle = cellColor;
+          ctx.fillText(product.toString(), OFFSET + (c - 0.5) * CELL_SIZE, OFFSET + (r - 0.5) * CELL_SIZE);
+          ctx.font = '20px Comic Sans MS, Microsoft YaHei, sans-serif';
+          ctx.fillStyle = currentTheme.text;
+        }
+      }
+    }
+    
+    ctx.fillStyle = currentTheme.headerText;
+    ctx.font = 'bold 16px Comic Sans MS, Microsoft YaHei, sans-serif';
+    ctx.fillText('×', OFFSET / 2, OFFSET / 2);
+  }
+  
+  draw();
+})();
+</script>
+</body>
+</html>
